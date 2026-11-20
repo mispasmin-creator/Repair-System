@@ -5,6 +5,8 @@ import { PlannedActualHeads, PlannedActualCells } from "../ui/PlannedActualCells
 import { cachedFetch } from "../../services/sheetCache";
 import { Search, Filter, Package, ExternalLink, Zap } from "lucide-react";
 import Button from "../ui/Button";
+import { matchesSearch } from "../../utils/search";
+import Pagination, { usePagination } from "../ui/Pagination";
 import Modal from "../ui/Modal";
 import {
   Table,
@@ -143,18 +145,7 @@ const MakePayment = () => {
       .filter((task) => selectedFirm === "All" || task.firmName === selectedFirm)
       .filter((task) => selectedPaymentType === "All" || (task.paymentType || "").toString().trim().toLowerCase() === selectedPaymentType.toString().trim().toLowerCase())
       .filter((task) => selectedPriority === "All" || (task.priority || "").toString().trim().toLowerCase() === selectedPriority.toString().trim().toLowerCase())
-      .filter((task) => {
-        if (!searchTerm) return true;
-        const term = searchTerm.toLowerCase();
-        return (
-          (task.machineName || "").toLowerCase().includes(term) ||
-          (task.taskNo || "").toLowerCase().includes(term) ||
-          (task.serialNo || "").toLowerCase().includes(term) ||
-          (task.doerName || "").toLowerCase().includes(term) ||
-          (task.vendorName || "").toLowerCase().includes(term) ||
-          (task.billNo || "").toLowerCase().includes(term)
-        );
-      });
+      .filter((task) => matchesSearch(task, searchTerm));
   };
 
   const filterHistory = (list) => {
@@ -162,18 +153,7 @@ const MakePayment = () => {
       .filter((task) => selectedFirm === "All" || task.firmName === selectedFirm)
       .filter((task) => selectedPaymentType === "All" || (task.paymentType || "").toString().trim().toLowerCase() === selectedPaymentType.toString().trim().toLowerCase())
       .filter((task) => selectedPriority === "All" || (task.priority || "").toString().trim().toLowerCase() === selectedPriority.toString().trim().toLowerCase())
-      .filter((task) => {
-        if (!searchTerm) return true;
-        const term = searchTerm.toLowerCase();
-        return (
-          (task.machineName || "").toLowerCase().includes(term) ||
-          (task.repairTaskNo || "").toLowerCase().includes(term) ||
-          (task.serialNo || "").toLowerCase().includes(term) ||
-          (task.vendorName || "").toLowerCase().includes(term) ||
-          (task.billNo || "").toLowerCase().includes(term) ||
-          (task.paymentNo || "").toLowerCase().includes(term)
-        );
-      });
+      .filter((task) => matchesSearch(task, searchTerm));
   };
 
   const displayedPending = filterPending(pendingRepairPayments);
@@ -346,6 +326,10 @@ const MakePayment = () => {
     // Fallback: sum of toBePaidAmount across this task and all linked common tasks
     return getDisplayToBePaidAmount(task);
   };
+
+  const pagKey = `${searchTerm}|${selectedFirm}|${selectedPaymentType}|${selectedPriority}`;
+  const pagPending = usePagination(groupedPending, pagKey);
+  const pagHistory = usePagination(groupedHistory, pagKey);
 
   const totalBillAmountSum = useMemo(() => {
     const currentList = activeTab === "pending" ? displayedPending : displayedHistory;
@@ -1025,7 +1009,7 @@ const MakePayment = () => {
                     <th className="px-4 py-3.5 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap min-w-[150px]">Advance Amount Paid</th>
                     <th className="px-4 py-3.5 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap min-w-[150px]">Total Bill Amount</th>
                     <th className="px-4 py-3.5 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap min-w-[150px]">To Be Paid Amount</th>
-                    <PlannedActualHeads raw />
+                    <PlannedActualHeads plannedOnly raw />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200 bg-white">
@@ -1043,7 +1027,7 @@ const MakePayment = () => {
                       <td colSpan={13} className="text-center py-12 text-gray-500">No pending payments found</td>
                     </tr>
                   ) : (
-                    groupedPending.map((task) => (
+                    pagPending.pageItems.map((task) => (
                       <React.Fragment key={task.taskNo || Math.random()}>
                         <tr {...rowProps(task)} className={`hover:bg-blue-50/40 transition-colors duration-150 ${task.commonTasksLinked?.length > 0 ? 'bg-blue-50/20' : ''}`}>
                           <td className="px-4 py-3 text-sm whitespace-nowrap text-center">
@@ -1111,7 +1095,7 @@ const MakePayment = () => {
                               return amt ? `₹${Number(amt).toLocaleString()}` : "-";
                             })()}
                           </td>
-                          <PlannedActualCells raw planned={task.isAdvance ? task.plannedPayment : task.planned4} actual={task.isAdvance ? task.actualPaymentDate : task.actual4} />
+                          <PlannedActualCells plannedOnly raw planned={task.isAdvance ? task.plannedPayment : task.planned4} actual={task.isAdvance ? task.actualPaymentDate : task.actual4} />
                         </tr>
                         {expandedCommon[commonKey(task)] && task.commonTasksLinked?.length > 0 && (
                           <CommonTasksRow colSpan={13} parent={task} items={buildCommonItems(task, findCommonTask)} />
@@ -1122,6 +1106,7 @@ const MakePayment = () => {
                 </tbody>
               </table>
             </div>
+            <Pagination pagination={pagPending} />
           </div>
         )}
 
@@ -1161,7 +1146,7 @@ const MakePayment = () => {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  groupedHistory.map((task, index) => (
+                  pagHistory.pageItems.map((task, index) => (
                     <React.Fragment key={index}>
                       <TableRow {...rowProps(task)}>
                         <TableCell className="font-medium text-blue-600">
@@ -1237,6 +1222,7 @@ const MakePayment = () => {
                 )}
               </TableBody>
             </Table>
+            <Pagination pagination={pagHistory} />
           </div>
         )}
       </div>

@@ -2,6 +2,8 @@ import React, { useEffect, useState, useMemo } from "react";
 import { cachedFetch } from "../../services/sheetCache";
 import { Search, Filter, Send, Loader2Icon, X, ChevronsUpDown } from "lucide-react";
 import Button from "../ui/Button";
+import { matchesSearch } from "../../utils/search";
+import Pagination, { usePagination } from "../ui/Pagination";
 import { PlannedActualHeads, PlannedActualCells } from "../ui/PlannedActualCells";
 import {
   Table,
@@ -98,22 +100,13 @@ const SentMachine = () => {
       .filter((task) => selectedFirm === "All" || task.firmName === selectedFirm)
       .filter((task) => selectedDepartment === "All" || task.department === selectedDepartment)
       .filter((task) => selectedPriority === "All" || (task.priority || "").toLowerCase() === selectedPriority.toLowerCase())
-      .filter((task) => {
-        if (!searchTerm) return true;
-        const term = searchTerm.toLowerCase();
-        return (
-          (task.machineName || "").toLowerCase().includes(term) ||
-          (task.taskNo || "").toLowerCase().includes(term) ||
-          (task.serialNo || "").toLowerCase().includes(term) ||
-          (task.doerName || "").toLowerCase().includes(term) ||
-          (task.department || "").toLowerCase().includes(term) ||
-          (task.machinePartName || "").toLowerCase().includes(term)
-        );
-      });
+      .filter((task) => matchesSearch(task, searchTerm));
   };
 
   const displayedPendingTasks = filterList(pendingTasks);
   const displayedHistoryTasks = filterList(historyTasks);
+  const pagPending = usePagination(displayedPendingTasks, `${searchTerm}|${selectedFirm}|${selectedDepartment}|${selectedPriority}`);
+  const pagHistory = usePagination(displayedHistoryTasks, `${searchTerm}|${selectedFirm}|${selectedDepartment}|${selectedPriority}`);
 
   const SCRIPT_URL = import.meta.env.VITE_SCRIPT_URL;
   const FOLDER_ID = import.meta.env.VITE_FOLDER_ID;
@@ -556,7 +549,7 @@ const SentMachine = () => {
                 <TableHead className="min-w-[120px]">Department</TableHead>
                 <TableHead className="min-w-[150px]">Part Name</TableHead>
                 <TableHead className="min-w-[100px]">Priority</TableHead>
-                <PlannedActualHeads />
+                <PlannedActualHeads plannedOnly />
               </TableHeader>
               <TableBody>
                 {loadingTasks ? (
@@ -575,7 +568,7 @@ const SentMachine = () => {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  displayedPendingTasks.map((task) => (
+                  pagPending.pageItems.map((task) => (
                     <TableRow key={task.taskNo || Math.random()}>
                       <TableCell className="text-center">
                         {canWrite ? (
@@ -609,12 +602,13 @@ const SentMachine = () => {
                           {task.priority || "Normal"}
                         </span>
                       </TableCell>
-                      <PlannedActualCells planned={task.planned} actual={task.actual} />
+                      <PlannedActualCells plannedOnly planned={task.planned} actual={task.actual} />
                     </TableRow>
                   ))
                 )}
               </TableBody>
             </Table>
+            <Pagination pagination={pagPending} />
           </div>
         )}
 
@@ -656,7 +650,7 @@ const SentMachine = () => {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  displayedHistoryTasks.map((task) => (
+                  pagHistory.pageItems.map((task) => (
                     <TableRow key={task.taskNo || Math.random()}>
                       <TableCell className="font-medium text-blue-600">
                         {task.taskNo}
@@ -705,6 +699,7 @@ const SentMachine = () => {
                 )}
               </TableBody>
             </Table>
+            <Pagination pagination={pagHistory} />
           </div>
         )}
       </div>

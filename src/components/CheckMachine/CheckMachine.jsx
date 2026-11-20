@@ -5,6 +5,8 @@ import { PlannedActualHeads, PlannedActualCells } from "../ui/PlannedActualCells
 import { cachedFetch } from "../../services/sheetCache";
 import { Search, Filter, CheckCircle, Loader2Icon, Layers, X, Check, Zap } from "lucide-react";
 import Button from "../ui/Button";
+import { matchesSearch } from "../../utils/search";
+import Pagination, { usePagination } from "../ui/Pagination";
 import Modal from "../ui/Modal";
 import {
   Table,
@@ -71,23 +73,13 @@ const CheckMachine = () => {
     return list
       .filter((task) => selectedFirm === "All" || task.firmName === selectedFirm)
       .filter((task) => selectedPriority === "All" || (task.priority || "").toLowerCase() === selectedPriority.toLowerCase())
-      .filter((task) => {
-        if (!searchTerm) return true;
-        const term = searchTerm.toLowerCase();
-        return (
-          (task.machineName || "").toLowerCase().includes(term) ||
-          (task.taskNo || "").toLowerCase().includes(term) ||
-          (task.serialNo || "").toLowerCase().includes(term) ||
-          (task.doerName || "").toLowerCase().includes(term) ||
-          (task.department || "").toLowerCase().includes(term) ||
-          (task.machinePartName || "").toLowerCase().includes(term) ||
-          (task.vendorName || "").toLowerCase().includes(term)
-        );
-      });
+      .filter((task) => matchesSearch(task, searchTerm));
   };
 
   const displayedPendingTasks = filterList(pendingRepairTasks);
   const displayedHistoryTasks = filterList(historyRepairTasks);
+  const pagPending = usePagination(displayedPendingTasks, `${searchTerm}|${selectedFirm}|${selectedPriority}`);
+  const pagHistory = usePagination(displayedHistoryTasks, `${searchTerm}|${selectedFirm}|${selectedPriority}`);
 
   const [formData, setFormData] = useState({
     billImage: null,
@@ -700,7 +692,7 @@ const CheckMachine = () => {
                 <TableHead className="min-w-[120px]">Advance Amount</TableHead>
                 <TableHead className="min-w-[120px]">Machine Image</TableHead>
                 <TableHead className="min-w-[130px]">Transport Image</TableHead>
-                <PlannedActualHeads />
+                <PlannedActualHeads plannedOnly />
               </TableHeader>
               <TableBody>
                 {loadingTasks && pendingRepairTasks.length === 0 ? (
@@ -719,7 +711,7 @@ const CheckMachine = () => {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  displayedPendingTasks.map((task) => (
+                  pagPending.pageItems.map((task) => (
                     <TableRow key={task.taskNo || Math.random()}>
                       <TableCell className="text-center">
                         {canWrite ? (
@@ -783,12 +775,13 @@ const CheckMachine = () => {
                           <span className="text-gray-400 text-xs">-</span>
                         )}
                       </TableCell>
-                      <PlannedActualCells planned={task.isAdvance ? task.plannedCheckMachine : task.planned1} actual={task.isAdvance ? task.actualCheckMachineDate : task.actual1} />
+                      <PlannedActualCells plannedOnly planned={task.isAdvance ? task.plannedCheckMachine : task.planned1} actual={task.isAdvance ? task.actualCheckMachineDate : task.actual1} />
                     </TableRow>
                   ))
                 )}
               </TableBody>
             </Table>
+            <Pagination pagination={pagPending} />
           </div>
         )}
 
@@ -832,7 +825,7 @@ const CheckMachine = () => {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  displayedHistoryTasks.map((task) => (
+                  pagHistory.pageItems.map((task) => (
                     <React.Fragment key={task.taskNo || Math.random()}>
                       <TableRow {...rowProps(task)}>
                         <TableCell className="font-medium text-blue-600">
@@ -952,6 +945,7 @@ const CheckMachine = () => {
                 )}
               </TableBody>
             </Table>
+            <Pagination pagination={pagHistory} />
           </div>
         )}
       </div>

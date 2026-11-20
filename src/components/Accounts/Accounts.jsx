@@ -26,9 +26,11 @@ import {
   updateRepairTaskInSupabase,
 } from "../../services/supabaseRepairService";
 import { openDrivePreview } from "../../utils/driveUtils";
-import { computePendingCounts } from "../../services/pendingCountsService";
+import { computePendingCounts, mergeAdvanceStoreInIntoTasks } from "../../services/pendingCountsService";
 import { notifyPendingCountsChanged } from "../../utils/pendingCountEvents";
 import CommonTasksRow from "../ui/CommonTasksRow";
+import { matchesSearch } from "../../utils/search";
+import Pagination, { usePagination } from "../ui/Pagination";
 import { buildCommonItems } from "../../utils/commonTasks";
 
 // Steps in Accounts workflow
@@ -156,7 +158,8 @@ const Accounts = () => {
 
       // Format every task so combined-bill children (which may not have
       // completed Store In yet) can still be looked up for their details.
-      const formatted = rawTasks.map((t) => {
+      // Advance entries (Store In stored in the Advance table) must also reach Accounts.
+      const formatted = mergeAdvanceStoreInIntoTasks(rawTasks, advList).map((t) => {
         const steps = {
           audit: {
             planned: t["Accounts Planned 1"] || t["Actual 3"],
@@ -217,6 +220,7 @@ const Accounts = () => {
             : [],
           commonParentTask: t["Common Parent Task"] || "",
           actualStoreIn: t["Actual 3"],
+          isAdvanceEntry: Boolean(t.isAdvanceEntry),
           steps,
         };
       });
@@ -266,18 +270,13 @@ const Accounts = () => {
       if (task.steps[activeStep.key]?.actual) return false;
     }
 
-    if (!searchTerm) return true;
-    const term = searchTerm.toLowerCase();
-    return (
-      (task.taskNo || "").toLowerCase().includes(term) ||
-      (task.machineName || "").toLowerCase().includes(term) ||
-      (task.serialNo || "").toLowerCase().includes(term) ||
-      (task.department || "").toLowerCase().includes(term) ||
-      (task.firmName || "").toLowerCase().includes(term) ||
-      (task.vendorName || "").toLowerCase().includes(term) ||
-      (task.billNo || "").toLowerCase().includes(term)
-    );
+    return matchesSearch(task, searchTerm);
   });
+
+  const pagination = usePagination(filteredTasks, `${activeTab}|${searchTerm}|${selectedFirm}`);
+  // Pending steps show only Planned Date; the Completed tab shows Planned + Actual.
+  const isCompletedTab = activeTab === "completed";
+  const tableColSpan = isCompletedTab ? 19 : 18;
 
   const handleUpdateClick = (task) => {
     if (!canWrite) return;
@@ -317,13 +316,18 @@ const Accounts = () => {
       const results = await Promise.all(
         taskNos.map(async (taskNo) => {
           const taskPayload = { ...payload, taskNo };
-          const response = await fetch(SCRIPT_URL, {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: new URLSearchParams(taskPayload).toString(),
-          });
-          const sheetResult = await response.json();
-          if (!sheetResult.success) return sheetResult;
+          // Advance entries live only in Supabase, so there is no sheet row to update.
+          const isAdvanceTask =
+            selectedTask.isAdvanceEntry || findCommonTask(taskNo)?.isAdvanceEntry;
+          if (!isAdvanceTask) {
+            const response = await fetch(SCRIPT_URL, {
+              method: "POST",
+              headers: { "Content-Type": "application/x-www-form-urlencoded" },
+              body: new URLSearchParams(taskPayload).toString(),
+            });
+            const sheetResult = await response.json();
+            if (!sheetResult.success) return sheetResult;
+          }
           return updateRepairTaskInSupabase(taskNo, taskPayload);
         })
       );
@@ -559,13 +563,13 @@ const Accounts = () => {
                 <th className="px-4 py-3.5 text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap min-w-[120px]">
                   Bill Image
                 </th>
-                <PlannedActualHeads raw />
+                <PlannedActualHeads raw plannedOnly={!isCompletedTab} />
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200 bg-white">
               {loadingTasks ? (
                 <tr>
-                  <td colSpan={19} className="text-center py-12">
+                  <td colSpan={tableColSpan} className="text-center py-12">
                     <div className="flex flex-col items-center justify-center">
                       <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
                       <p className="mt-3 text-sm text-gray-500 font-medium">Loading accounts tasks...</p>
@@ -574,12 +578,12 @@ const Accounts = () => {
                 </tr>
               ) : filteredTasks.length === 0 ? (
                 <tr>
-                  <td colSpan={19} className="text-center py-12 text-gray-500">
+                  <td colSpan={tableColSpan} className="text-center py-12 text-gray-500">
                     No tasks found in this tab
                   </td>
                 </tr>
               ) : (
-                filteredTasks.map((task, idx) => {
+                pagination.pageItems.map((task, idx) => {
                   const step = task.steps[activeStep.key] || {};
                   return (
                     <React.Fragment key={task.taskNo || idx}>
@@ -661,8 +665,8 @@ const Accounts = () => {
                         {task.typeOfBill || "-"}
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-800 whitespace-nowrap font-medium">
-                        {task.totalBillWithTransportation
-                          ? `₹${Number(task.totalBillWithTransportation).toLocaleString()}`
+                        {task.totalBillWithTransportation || task.totalBillAmount
+                          ? `₹${Number(task.totalBillWithTransportation || task.totalBillAmount).toLocaleString()}`
                           : "-"}
                       </td>
                       <td className="px-4 py-3 text-sm font-bold text-gray-900 whitespace-nowrap">
@@ -683,11 +687,11 @@ const Accounts = () => {
                           <span className="text-gray-400 text-xs">No Bill</span>
                         )}
                       </td>
-                      <PlannedActualCells raw planned={step.planned} actual={step.actual} />
+                      <PlannedActualCells raw plannedOnly={!isCompletedTab} planned={step.planned} actual={step.actual} />
                     </tr>
                     {expandedCommon[commonKey(task)] && task.commonTasksLinked?.length > 0 && (
                       <CommonTasksRow
-                        colSpan={19}
+                        colSpan={tableColSpan}
                         parent={task}
                         items={buildCommonItems(task, findCommonTask)}
                       />
@@ -699,6 +703,7 @@ const Accounts = () => {
             </tbody>
           </table>
         </div>
+        <Pagination pagination={pagination} />
       </div>
 
       {/* Modal */}

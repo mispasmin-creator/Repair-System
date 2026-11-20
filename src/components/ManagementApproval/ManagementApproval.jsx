@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { Search, Filter, ShieldCheck, Loader2Icon, Clock, CheckCircle2 } from "lucide-react";
 import Button from "../ui/Button";
+import { matchesSearch } from "../../utils/search";
+import Pagination, { usePagination } from "../ui/Pagination";
 import { PlannedActualHeads, PlannedActualCells } from "../ui/PlannedActualCells";
 import Modal from "../ui/Modal";
 import {
@@ -60,22 +62,13 @@ const ManagementApproval = () => {
       .filter((task) => selectedFirm === "All" || task.firmName === selectedFirm)
       .filter((task) => selectedDepartment === "All" || task.department === selectedDepartment)
       .filter((task) => selectedPriority === "All" || (task.priority || "").toLowerCase() === selectedPriority.toLowerCase())
-      .filter((task) => {
-        if (!searchTerm) return true;
-        const term = searchTerm.toLowerCase();
-        return (
-          (task.machineName || "").toLowerCase().includes(term) ||
-          (task.taskNo || "").toLowerCase().includes(term) ||
-          (task.serialNo || "").toLowerCase().includes(term) ||
-          (task.doerName || "").toLowerCase().includes(term) ||
-          (task.department || "").toLowerCase().includes(term) ||
-          (task.vendorName || "").toLowerCase().includes(term)
-        );
-      });
+      .filter((task) => matchesSearch(task, searchTerm));
   };
 
   const displayedPendingTasks = filterList(pendingTasks);
   const displayedHistoryTasks = filterList(historyTasks);
+  const pagPending = usePagination(displayedPendingTasks, `${searchTerm}|${selectedFirm}|${selectedDepartment}|${selectedPriority}`);
+  const pagHistory = usePagination(displayedHistoryTasks, `${searchTerm}|${selectedFirm}|${selectedDepartment}|${selectedPriority}`);
 
   const getVendorsForTask = (task) => {
     if (!task) return [];
@@ -492,7 +485,7 @@ const ManagementApproval = () => {
                 <TableHead className="min-w-[130px]">Advance Amount</TableHead>
                 <TableHead className="min-w-[100px]">Priority</TableHead>
                 <TableHead className="min-w-[140px]">Sent Date</TableHead>
-                <PlannedActualHeads />
+                <PlannedActualHeads plannedOnly />
               </TableHeader>
               <TableBody>
                 {loadingTasks ? (
@@ -511,7 +504,7 @@ const ManagementApproval = () => {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  displayedPendingTasks.map((task) => (
+                  pagPending.pageItems.map((task) => (
                     <TableRow key={task.taskNo || Math.random()}>
                       <TableCell className="text-center">
                         {canWrite ? (
@@ -553,12 +546,13 @@ const ManagementApproval = () => {
                         </span>
                       </TableCell>
                       <TableCell>{task.actual || "-"}</TableCell>
-                      <PlannedActualCells planned={task.managementPendingDate} actual={task.managementApprovalDate} />
+                      <PlannedActualCells plannedOnly planned={task.managementPendingDate} actual={task.managementApprovalDate} />
                     </TableRow>
                   ))
                 )}
               </TableBody>
             </Table>
+            <Pagination pagination={pagPending} />
           </div>
         )}
 
@@ -598,7 +592,7 @@ const ManagementApproval = () => {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  displayedHistoryTasks.map((task) => (
+                  pagHistory.pageItems.map((task) => (
                     <TableRow key={task.taskNo || Math.random()}>
                       <TableCell className="font-medium text-blue-600">{task.taskNo}</TableCell>
                       <TableCell>{task.firmName || "-"}</TableCell>
@@ -632,6 +626,7 @@ const ManagementApproval = () => {
                 )}
               </TableBody>
             </Table>
+            <Pagination pagination={pagHistory} />
           </div>
         )}
       </div>

@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { supabase } from "../../services/supabaseClient";
 import { Plus, Search, Loader2Icon, ShieldAlert, Edit, Filter } from "lucide-react";
 import Button from "../ui/Button";
+import { matchesSearch } from "../../utils/search";
+import Pagination, { usePagination } from "../ui/Pagination";
 import Modal from "../ui/Modal";
 import {
   Table,
@@ -283,11 +285,7 @@ const Users = () => {
   };
 
   const filteredUsers = users.filter((u) => {
-    const search = searchTerm.toLowerCase();
-    const matchesSearch =
-      (u.username || "").toLowerCase().includes(search) ||
-      (u.firmName || "").toLowerCase().includes(search) ||
-      (u.role || "").toLowerCase().includes(search);
+    const matchesSearchTerm = matchesSearch({ ...u, password: undefined, pages: undefined }, searchTerm);
 
     const matchesRole = selectedRole === "All" || (u.role || "").toLowerCase() === selectedRole.toLowerCase();
     // Support multi-firm: check if any of user's firms matches the filter
@@ -297,8 +295,10 @@ const Users = () => {
       userFirms.includes(selectedFirmFilter.toLowerCase()) ||
       userFirms.includes("all");
 
-    return matchesSearch && matchesRole && matchesFirm;
+    return matchesSearchTerm && matchesRole && matchesFirm;
   });
+
+  const pagination = usePagination(filteredUsers, `${searchTerm}|${selectedRole}|${selectedFirmFilter}`);
 
   return (
     <div className="space-y-5">
@@ -439,7 +439,7 @@ const Users = () => {
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((u) => (
+                pagination.pageItems.map((u) => (
                   <tr key={u.id} className="hover:bg-blue-50/40 transition-colors group">
                     {/* Username */}
                     <td className="px-5 py-3.5">
@@ -524,6 +524,8 @@ const Users = () => {
             </tbody>
           </table>
         </div>
+
+        <Pagination pagination={pagination} />
 
         {/* Footer count */}
         {!loading && loggedInUser && filteredUsers.length > 0 && (

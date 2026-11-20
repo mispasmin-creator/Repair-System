@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { supabase } from "../../services/supabaseClient";
 import { Plus, Search, Filter } from "lucide-react";
 import Button from "../ui/Button";
+import { matchesSearch } from "../../utils/search";
+import Pagination, { usePagination } from "../ui/Pagination";
 import Modal from "../ui/Modal";
 import { PlannedActualHeads, PlannedActualCells } from "../ui/PlannedActualCells";
 import {
@@ -55,17 +57,9 @@ const Indent = () => {
     .filter((task) => selectedDepartment === "All" || task.department === selectedDepartment)
     .filter((task) => selectedPriority === "All" || (task.priority || "").toLowerCase() === selectedPriority.toLowerCase())
     .filter((task) => selectedStatus === "All" || (task.status || "").toLowerCase() === selectedStatus.toLowerCase())
-    .filter(
-      (task) =>
-        (task.machineName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (task.taskNo || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (task.serialNo || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (task.doerName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (task.department || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (task.machinePartName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (task.uom || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (task.quantity || "").toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    .filter((task) => matchesSearch(task, searchTerm));
+
+  const pagination = usePagination(filteredTasks, `${searchTerm}|${selectedFirm}|${selectedDepartment}|${selectedPriority}|${selectedStatus}`);
 
   const fetchAllTasks = async () => {
     try {
@@ -345,7 +339,7 @@ const Indent = () => {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredTasks.map((task) => (
+                pagination.pageItems.map((task) => (
                   <TableRow key={task.id || task.taskNo || Math.random()} className="hover:bg-gray-50">
                     <TableCell className="font-medium text-blue-600 min-w-[120px] whitespace-nowrap">
                       {task.taskNo || "N/A"}
@@ -438,6 +432,7 @@ const Indent = () => {
               )}
             </TableBody>
           </Table>
+          <Pagination pagination={pagination} />
         </div>
       </div>
 

@@ -6,6 +6,7 @@
 
 import { supabase } from "./supabaseClient.js";
 import { attachCommonBillMetadata } from "../utils/commonBill.js";
+import { usesDirectStoreInFlow } from "../utils/firmFlow.js";
 
 export { attachCommonBillMetadata } from "../utils/commonBill.js";
 
@@ -83,6 +84,15 @@ export const mapSupabaseTaskToSheetFormat = (item) => {
     String(acc?.status_1 || "").trim().toLowerCase()
   );
 
+  // Many rows never stored planned dates (and old "Sent" rows never stored an
+  // actual date). Planned date of a step = actual date of the step before it, so
+  // use that when the stored planned date is empty.
+  const stageDone = Boolean(
+    ma?.actual_date || cm?.actual_date || si?.actual_date || p?.actual_date || mp?.actual_date || acc?.actual_1
+  );
+  const sentActual = sv?.actual_date || (sv && stageDone ? sv.created_at : null);
+  const directStoreIn = usesDirectStoreInFlow(item.firm_name);
+
   return {
     "Time Stemp": formatDateIST(item.created_at),
     "Task No": item.task_no || "",
@@ -106,7 +116,7 @@ export const mapSupabaseTaskToSheetFormat = (item) => {
 
     // Step 1: Sent to Vendor
     "Planned 1": formatDateIST(sv?.planned_date || item.planned_sent_date),
-    "Actual 1": formatDateIST(sv?.actual_date),
+    "Actual 1": formatDateIST(sentActual),
     "Vendor Name": sv?.vendor_name_1 || "",
     "Vendor Name 1": sv?.vendor_name_1 || "",
     "(Transporter Name)": sv?.transporter_name_1 || "",
@@ -124,7 +134,7 @@ export const mapSupabaseTaskToSheetFormat = (item) => {
     "Transporting Image With Machine": sv?.transport_image_url || "",
 
     // Step 2: Management Approval
-    "Management Pending Date": formatDateIST(ma?.planned_date),
+    "Management Pending Date": formatDateIST(ma?.planned_date || sentActual),
     "Management Approval Date": formatDateIST(ma?.actual_date),
     "Approved Vendor Name": ma?.approved_vendor_name || "",
     "Approved Payment Term": ma?.approved_payment_term || "",
@@ -132,7 +142,7 @@ export const mapSupabaseTaskToSheetFormat = (item) => {
     ThreePartyStatus: ma?.approval_status || "",
 
     // Step 3: Check Machine
-    "Planned 2": formatDateIST(cm?.planned_date),
+    "Planned 2": formatDateIST(cm?.planned_date || ma?.actual_date),
     "Actual 2": formatDateIST(cm?.actual_date),
     "Bill No.": cm?.bill_no || "",
     "Type of Bill": cm?.type_of_bill || "",
@@ -140,19 +150,21 @@ export const mapSupabaseTaskToSheetFormat = (item) => {
     "Bill Image": cm?.bill_image_url || "",
 
     // Step 4: Store In
-    "Planned 3": formatDateIST(si?.planned_date),
+    "Planned 3": formatDateIST(
+      si?.planned_date || (directStoreIn ? cm?.actual_date : mp?.actual_date)
+    ),
     "Actual 3": formatDateIST(si?.actual_date),
     "Received Quantity": formatCurrency(si?.received_quantity),
     "Bill Match": si?.bill_match ? "Yes" : "No",
     "Product Image": si?.store_image_url || "",
 
     // Step 5: Posting
-    "Planned Posting": formatDateIST(p?.planned_date),
+    "Planned Posting": formatDateIST(p?.planned_date || cm?.actual_date),
     "Actual Posting": formatDateIST(p?.actual_date),
     "Posting Voucher No": p?.posting_voucher_no || "",
 
     // Step 6: Make Payment
-    "Planned 4": formatDateIST(mp?.planned_date),
+    "Planned 4": formatDateIST(mp?.planned_date || p?.actual_date),
     "Actual 4": formatDateIST(mp?.actual_date),
     "UTR / Cheque No": mp?.payment_utr_no || "",
     "Payment No": mp?.payment_no || "",
@@ -555,13 +567,13 @@ export const fetchAdvancePaymentsFromSupabase = async (userFirmName = "") => {
       managementRemark,
 
       // Step 2: Posting
-      plannedPosting: formatDateIST(row.planned_posting),
+      plannedPosting: formatDateIST(row.planned_posting) || managementApprovalDate,
       actualPosting: formatDateIST(row.actual_posting),
       postingVoucherNo: row.posting_voucher_no || "",
       postingDoneBy: row.posting_done_by || "",
 
       // Step 3: Make Payment
-      plannedPayment: formatDateIST(row.planned_payment),
+      plannedPayment: formatDateIST(row.planned_payment) || formatDateIST(row.actual_posting),
       actualPaymentDate: formatDateIST(row.actual_payment_date),
       advancePaymentUTR: row.advance_payment_utr || "",
       advanceAmountPaid: row.advance_amount_paid !== null ? String(row.advance_amount_paid) : "",
@@ -569,7 +581,11 @@ export const fetchAdvancePaymentsFromSupabase = async (userFirmName = "") => {
       paymentDoneBy: row.payment_done_by || "",
 
       // Step 4: Check Machine
-      plannedCheckMachine: formatDateIST(row.planned_check_machine),
+      plannedCheckMachine:
+        formatDateIST(row.planned_check_machine) ||
+        (usesDirectStoreInFlow(firmName)
+          ? managementApprovalDate
+          : formatDateIST(row.actual_payment_date)),
       actualCheckMachineDate: formatDateIST(row.actual_check_machine_date),
       billNo: row.bill_no || "",
       billDate: formatDateIST(row.bill_date),
@@ -578,7 +594,8 @@ export const fetchAdvancePaymentsFromSupabase = async (userFirmName = "") => {
       checkedBy: row.checked_by || "",
 
       // Step 5: Store In
-      plannedStoreIn: formatDateIST(row.planned_store_in),
+      plannedStoreIn:
+        formatDateIST(row.planned_store_in) || formatDateIST(row.actual_check_machine_date),
       actualStoreInDate: formatDateIST(row.actual_store_in_date),
       receivedQuantity: row.received_quantity !== null ? String(row.received_quantity) : "",
       storeInDoneBy: row.store_in_done_by || "",
@@ -591,7 +608,8 @@ export const fetchAdvancePaymentsFromSupabase = async (userFirmName = "") => {
       billingStatus: row.billing_status || "",
 
       // Step 7: Accounts
-      plannedAccounts: formatDateIST(row.planned_accounts),
+      plannedAccounts:
+        formatDateIST(row.planned_accounts) || formatDateIST(row.actual_store_in_date),
       actualAccountsDate: formatDateIST(row.actual_accounts_date),
       accountsStatus: row.accounts_status || "",
       accountsRemark: row.accounts_remark || "",

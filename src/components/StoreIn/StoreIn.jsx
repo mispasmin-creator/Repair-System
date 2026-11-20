@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { Search, Filter, Package, Loader2Icon, Zap, Upload, FileText, CheckCircle2 } from "lucide-react";
 import Button from "../ui/Button";
+import { matchesSearch } from "../../utils/search";
+import Pagination, { usePagination } from "../ui/Pagination";
 import { PlannedActualHeads, PlannedActualCells } from "../ui/PlannedActualCells";
 import Modal from "../ui/Modal";
 import {
@@ -73,17 +75,13 @@ const StoreIn = () => {
       .filter((task) => selectedFirm === "All" || task.firmName === selectedFirm)
       .filter((task) => selectedDepartment === "All" || task.department === selectedDepartment)
       .filter((task) => selectedPriority === "All" || (task.priority || "").toLowerCase() === selectedPriority.toLowerCase())
-      .filter((task) =>
-        (task.taskNo || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (task.machineName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (task.serialNo || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (task.vendorName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (task.department || "").toLowerCase().includes(searchTerm.toLowerCase())
-      );
+      .filter((task) => matchesSearch(task, searchTerm));
   };
 
   const filteredPendingTasks = filterList(pendingRepairTasks);
   const filteredHistoryTasks = filterList(historyRepairTasks);
+  const pagPending = usePagination(filteredPendingTasks, `${searchTerm}|${selectedFirm}|${selectedDepartment}|${selectedPriority}`);
+  const pagHistory = usePagination(filteredHistoryTasks, `${searchTerm}|${selectedFirm}|${selectedDepartment}|${selectedPriority}`);
 
   const handleMaterialClick = (task) => {
     if (!canWrite) return;
@@ -621,7 +619,7 @@ const StoreIn = () => {
                 <TableHead className="min-w-[120px]">Bill No</TableHead>
                 <TableHead className="min-w-[120px]">Total Bill Amount</TableHead>
                 <TableHead className="min-w-[120px]">To Be Paid</TableHead>
-                <PlannedActualHeads />
+                <PlannedActualHeads plannedOnly />
               </TableHeader>
               <TableBody>
                 {loadingTasks ? (
@@ -640,7 +638,7 @@ const StoreIn = () => {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredPendingTasks.map((task) => (
+                  pagPending.pageItems.map((task) => (
                     <React.Fragment key={task.id || task.taskNo}>
                     <TableRow {...rowProps(task)}>
                       <TableCell className="text-center">
@@ -697,7 +695,7 @@ const StoreIn = () => {
                       <TableCell>{task.billNo || "-"}</TableCell>
                       <TableCell>{formatCurrency(getDisplayTotalAmount(task))}</TableCell>
                       <TableCell className="font-medium text-gray-900">{formatCurrency(task.toBePaidAmount)}</TableCell>
-                      <PlannedActualCells planned={task.isAdvance ? task.plannedStoreIn : task.planned2} actual={task.isAdvance ? task.actualStoreInDate : task.actual2} />
+                      <PlannedActualCells plannedOnly planned={task.isAdvance ? task.plannedStoreIn : task.planned2} actual={task.isAdvance ? task.actualStoreInDate : task.actual2} />
                     </TableRow>
                     {expandedCommon[commonKey(task)] && task.commonTasksLinked?.length > 0 && (
                       <CommonTasksRow colSpan={16} parent={task} items={buildCommonItems(task, findCommonTask)} />
@@ -707,6 +705,7 @@ const StoreIn = () => {
                 )}
               </TableBody>
             </Table>
+            <Pagination pagination={pagPending} />
           </div>
         )}
 
@@ -747,7 +746,7 @@ const StoreIn = () => {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredHistoryTasks.map((task) => (
+                  pagHistory.pageItems.map((task) => (
                     <React.Fragment key={task.id || task.taskNo}>
                     <TableRow {...rowProps(task)}>
                       <TableCell className="font-medium text-blue-600">
@@ -835,6 +834,7 @@ const StoreIn = () => {
                 )}
               </TableBody>
             </Table>
+            <Pagination pagination={pagHistory} />
           </div>
         )}
       </div>
