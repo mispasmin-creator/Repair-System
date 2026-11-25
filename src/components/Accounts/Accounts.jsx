@@ -276,7 +276,8 @@ const Accounts = () => {
   const pagination = usePagination(filteredTasks, `${activeTab}|${searchTerm}|${selectedFirm}`);
   // Pending steps show only Planned Date; the Completed tab shows Planned + Actual.
   const isCompletedTab = activeTab === "completed";
-  const tableColSpan = isCompletedTab ? 19 : 18;
+  const isRectifyTab = activeTab === "rectify";
+  const tableColSpan = (isCompletedTab ? 19 : 18) + (isRectifyTab ? 1 : 0);
 
   const handleUpdateClick = (task) => {
     if (!canWrite) return;
@@ -563,6 +564,11 @@ const Accounts = () => {
                 <th className="px-4 py-3.5 text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap min-w-[120px]">
                   Bill Image
                 </th>
+                {isRectifyTab && (
+                  <th className="px-4 py-3.5 text-xs font-semibold text-gray-600 uppercase tracking-wider min-w-[240px]">
+                    Audit Remark
+                  </th>
+                )}
                 <PlannedActualHeads raw plannedOnly={!isCompletedTab} />
               </tr>
             </thead>
@@ -687,6 +693,11 @@ const Accounts = () => {
                           <span className="text-gray-400 text-xs">No Bill</span>
                         )}
                       </td>
+                      {isRectifyTab && (
+                        <td className="px-4 py-3 text-sm text-amber-800 min-w-[240px] max-w-[360px] whitespace-pre-wrap break-words">
+                          {task.steps.audit?.remarks || "No audit remark added"}
+                        </td>
+                      )}
                       <PlannedActualCells raw plannedOnly={!isCompletedTab} planned={step.planned} actual={step.actual} />
                     </tr>
                     {expandedCommon[commonKey(task)] && task.commonTasksLinked?.length > 0 && (
@@ -826,6 +837,15 @@ const Accounts = () => {
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {isRectifyTab && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+              <p className="text-sm font-semibold text-amber-900">Audit Remark</p>
+              <p className="mt-2 text-sm text-amber-800 whitespace-pre-wrap break-words">
+                {selectedTask?.steps.audit?.remarks || "No audit remark added"}
+              </p>
             </div>
           )}
 
