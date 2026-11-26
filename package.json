@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "test": "node --test src/utils/firmFlow.test.js",
+    "test": "node --test src/utils/firmFlow.test.js src/services/advanceBill.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

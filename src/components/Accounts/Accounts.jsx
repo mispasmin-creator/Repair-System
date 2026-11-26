@@ -782,8 +782,8 @@ const Accounts = () => {
             <div>
               <p className="text-xs text-gray-500 font-medium uppercase tracking-wide">Total Bill Amount</p>
               <p className="text-gray-900 font-semibold mt-0.5">
-                {selectedTask?.totalBillWithTransportation
-                  ? `₹${Number(selectedTask.totalBillWithTransportation).toLocaleString()}`
+                {selectedTask?.totalBillWithTransportation || selectedTask?.totalBillAmount
+                  ? `₹${Number(selectedTask.totalBillWithTransportation || selectedTask.totalBillAmount).toLocaleString()}`
                   : "-"}
               </p>
             </div>

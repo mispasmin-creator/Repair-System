@@ -397,6 +397,7 @@ const CheckMachine = () => {
           advanceCheckFields["Bill Image Link"] = billImageUrl || "";
           advanceCheckFields["Bill No."] = formData.billNo || "";
           advanceCheckFields["Type of Bill"] = formData.typeOfBill || "";
+          advanceCheckFields["Total Bill Amount"] = formData.totalBillAmount;
         }
         const result = await updateAdvancePayment(selectedTask.taskNo, advanceCheckFields);
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { CommonTasksRow } from "../ui/CommonTasksRow";
 import { buildCommonItems } from "../../utils/commonTasks";
+import { getAdvanceBillDisplayTotal } from "../../utils/advanceBill.js";
 import { PlannedActualHeads, PlannedActualCells } from "../ui/PlannedActualCells";
 import { cachedFetch } from "../../services/sheetCache";
 import { Search, Filter, Package, ExternalLink, Zap } from "lucide-react";
@@ -306,6 +307,7 @@ const MakePayment = () => {
   // Supabase mapper; advance records continue to use their existing totals.
   const getDisplayTotalAmount = (task) => {
     if (!task) return "";
+    if (task.isAdvance) return getAdvanceBillDisplayTotal(task, repairTasks.filter((row) => row.isAdvance));
     const grandTotal = parseFloat(
       (task.totalBillWithTransportation || "0").toString().replace(/[^0-9.-]+/g, "")
     ) || 0;

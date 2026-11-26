@@ -634,6 +634,8 @@ export const updateAdvancePaymentInSupabase = async (repairTaskNo, fields = {}) 
     record.vendor_name = fields["Vendor Name"] || fields["Vendor Name "];
   }
   if (fields["To Be Paid Amount"] !== undefined) record.to_be_paid_amount = toNumOrNull(fields["To Be Paid Amount"]);
+  if (fields["Type of Bill"] !== undefined) record.type_of_bill = fields["Type of Bill"];
+  if (fields["Total Bill Amount"] !== undefined) record.total_bill_amount = toNumOrNull(fields["Total Bill Amount"]);
 
   // Step 2: Posting
   if (fields["Planned Posting"] !== undefined) record.planned_posting = toISOOrNull(fields["Planned Posting"]);

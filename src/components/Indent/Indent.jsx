@@ -311,6 +311,7 @@ const Indent = () => {
               <TableHead className="min-w-[120px]">Serial No</TableHead>
               <TableHead className="min-w-[140px]">Indentor Name</TableHead>
               <TableHead className="min-w-[120px]">Department</TableHead>
+              <TableHead className="min-w-[140px]">Location</TableHead>
               <TableHead className="min-w-[160px]">Machine Part Name</TableHead>
               <TableHead className="min-w-[100px]">UOM</TableHead>
               <TableHead className="min-w-[100px]">Quantity</TableHead>
@@ -325,7 +326,7 @@ const Indent = () => {
             <TableBody>
               {loadingTasks ? (
                 <TableRow>
-                  <TableCell colSpan={17} className="text-center py-8">
+                  <TableCell colSpan={18} className="text-center py-8">
                     <div className="flex flex-col items-center justify-center">
                       <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
                       <p className="mt-4 text-gray-600">Loading tasks...</p>
@@ -334,7 +335,7 @@ const Indent = () => {
                 </TableRow>
               ) : filteredTasks.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={17} className="text-center py-8">
+                  <TableCell colSpan={18} className="text-center py-8">
                     <p className="text-gray-500">No tasks found</p>
                   </TableCell>
                 </TableRow>
@@ -367,6 +368,11 @@ const Indent = () => {
                     <TableCell className="min-w-[120px]">
                       <div className="break-words" title={task.department || ""}>
                         {truncateText(task.department, 15)}
+                      </div>
+                    </TableCell>
+                    <TableCell className="min-w-[140px]">
+                      <div className="break-words" title={task.location || ""}>
+                        {task.location || "-"}
                       </div>
                     </TableCell>
                     <TableCell className="min-w-[160px]">

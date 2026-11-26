@@ -1,4 +1,5 @@
 import { fetchRepairTasks } from "./repairService";
+import { getAdvanceBillDisplayTotal } from "../utils/advanceBill.js";
 import { fetchAdvancePayments, isAdvanceRow } from "./advancePaymentService";
 import {
   hasCompletedManagementApproval,
@@ -138,6 +139,7 @@ export const mergeAdvanceStoreInIntoTasks = (rawTasks = [], advanceTasks = []) =
       "Bill No.": row["Bill No."] || adv.billNo || "",
       "Type of Bill": row["Type of Bill"] || adv.typeOfBill || "",
       "Total Bill Amount": row["Total Bill Amount"] || adv.totalBillAmount || "",
+      "Total Bill With Transportation": row["Total Bill With Transportation"] || getAdvanceBillDisplayTotal(adv, withTaskNo),
       "To Be Paid Amount": row["To Be Paid Amount"] || adv.toBePaidAmount || "",
       "Bill Image": row["Bill Image"] || adv.billImageLink || "",
       "Vendor Name": row["Vendor Name"] || adv.vendorName || "",
