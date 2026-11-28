@@ -187,9 +187,10 @@ export const computePendingCounts = (rawTasks = [], advanceTasks = []) => {
       notLinkedChild(task)
   );
   const advanceCheckPending = advanceTasks.filter((task) => {
+    // Make Payment is a parallel step: Check Machine opens after Process for payment.
     const prerequisiteComplete = usesDirectStoreInFlow(firmOf(task))
       ? task.managementApprovalDate
-      : task.actualPaymentDate;
+      : task.actualPosting;
     return (
       hasValue(prerequisiteComplete) &&
       !hasValue(task.actualCheckMachineDate) &&
@@ -228,9 +229,10 @@ export const computePendingCounts = (rawTasks = [], advanceTasks = []) => {
   );
 
   const normalStorePending = normalFlowTasks.filter((task) => {
+    // Make Payment is a parallel step: Store In opens after Process for payment.
     const prerequisiteComplete = usesDirectStoreInFlow(firmOf(task))
       ? task["Actual 2"]
-      : task["Actual 4"];
+      : task["Actual Posting"];
     return (
       hasValue(prerequisiteComplete) &&
       !hasValue(task["Actual 3"]) &&

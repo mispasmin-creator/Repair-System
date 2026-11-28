@@ -262,18 +262,20 @@ const CheckMachine = () => {
           };
         });
 
+        // Advance: Check Machine opens right after Process for payment (Posting).
+        // Make Payment runs in parallel and never blocks this.
         advPending = advWithParentFlag.filter(
           (t) => {
             const prerequisiteComplete = usesDirectStoreInFlow(t.firmName)
               ? t.managementApprovalDate
-              : t.actualPaymentDate;
+              : t.actualPosting;
             return prerequisiteComplete && !t.actualCheckMachineDate && !t.isChildTask;
           }
         );
         advHistory = advWithParentFlag.filter((t) => {
           const prerequisiteComplete = usesDirectStoreInFlow(t.firmName)
             ? t.managementApprovalDate
-            : t.actualPaymentDate;
+            : t.actualPosting;
           return prerequisiteComplete && t.actualCheckMachineDate && !t.isChildTask;
         });
       } catch (advErr) {

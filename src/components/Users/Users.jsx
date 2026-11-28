@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "../../services/supabaseClient";
-import { Plus, Search, Loader2Icon, ShieldAlert, Edit, Filter } from "lucide-react";
+import { Plus, Search, Loader2Icon, ShieldAlert, Edit, Filter, Users as UsersIcon, GitBranch } from "lucide-react";
+import WorkflowGuide from "./WorkflowGuide";
 import Button from "../ui/Button";
 import { matchesSearch } from "../../utils/search";
 import Pagination, { usePagination } from "../ui/Pagination";
@@ -27,6 +28,9 @@ const Users = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [loaderSubmit, setLoaderSubmit] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
+
+  // "users" = user list, "workflow" = entries ka flow / page-to-page logic
+  const [pageTab, setPageTab] = useState("users");
 
   const [showFilters, setShowFilters] = useState(false);
   const [selectedRole, setSelectedRole] = useState("All");
@@ -310,7 +314,7 @@ const Users = () => {
             Manage users, roles, firm access and page permissions
           </p>
         </div>
-        {canWrite ? (
+        {pageTab !== "users" ? null : canWrite ? (
           <Button onClick={handleAddClick} className="flex items-center gap-2">
             <Plus className="w-4 h-4" />
             Add User
@@ -322,6 +326,34 @@ const Users = () => {
         )}
       </div>
 
+      {/* Page tabs */}
+      <div className="border-b border-gray-200">
+        <nav className="flex gap-6">
+          {[
+            { id: "users", label: "Users", icon: UsersIcon },
+            { id: "workflow", label: "Workflow / Flow Logic", icon: GitBranch },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setPageTab(tab.id)}
+              className={`flex items-center gap-2 py-3 px-1 text-sm font-medium border-b-2 transition-colors ${
+                pageTab === tab.id
+                  ? "border-blue-500 text-blue-600"
+                  : "border-transparent text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              <tab.icon className="w-4 h-4" />
+              {tab.label}
+            </button>
+          ))}
+        </nav>
+      </div>
+
+      {pageTab === "workflow" && <WorkflowGuide />}
+
+      {pageTab === "users" && (
+      <>
       {/* Stats row */}
       {!loading && loggedInUser && users.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -534,6 +566,8 @@ const Users = () => {
           </div>
         )}
       </div>
+      </>
+      )}
 
       {/* Add/Edit User Modal */}
       {canWrite && <Modal

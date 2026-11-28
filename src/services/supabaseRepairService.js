@@ -92,6 +92,10 @@ export const mapSupabaseTaskToSheetFormat = (item) => {
   );
   const sentActual = sv?.actual_date || (sv && stageDone ? sv.created_at : null);
   const directStoreIn = usesDirectStoreInFlow(item.firm_name);
+  // Rejected by Management: the date is a rejection date, NOT an approval date, so
+  // it must never unlock Check Machine / Posting / Store In.
+  const mgmtRejected = String(ma?.approval_status || "").trim().toLowerCase() === "rejected";
+  const mgmtApprovedAt = mgmtRejected ? null : ma?.actual_date;
 
   return {
     "Time Stemp": formatDateIST(item.created_at),
@@ -135,14 +139,15 @@ export const mapSupabaseTaskToSheetFormat = (item) => {
 
     // Step 2: Management Approval
     "Management Pending Date": formatDateIST(ma?.planned_date || sentActual),
-    "Management Approval Date": formatDateIST(ma?.actual_date),
-    "Approved Vendor Name": ma?.approved_vendor_name || "",
-    "Approved Payment Term": ma?.approved_payment_term || "",
+    "Management Approval Date": formatDateIST(mgmtApprovedAt),
+    "Management Rejected Date": formatDateIST(mgmtRejected ? ma?.actual_date : null),
+    "Approved Vendor Name": mgmtRejected ? "" : ma?.approved_vendor_name || "",
+    "Approved Payment Term": mgmtRejected ? "" : ma?.approved_payment_term || "",
     "Management Remark": ma?.management_remark || "",
     ThreePartyStatus: ma?.approval_status || "",
 
     // Step 3: Check Machine
-    "Planned 2": formatDateIST(cm?.planned_date || ma?.actual_date),
+    "Planned 2": formatDateIST(cm?.planned_date || mgmtApprovedAt),
     "Actual 2": formatDateIST(cm?.actual_date),
     "Bill No.": cm?.bill_no || "",
     "Type of Bill": cm?.type_of_bill || "",
@@ -151,7 +156,7 @@ export const mapSupabaseTaskToSheetFormat = (item) => {
 
     // Step 4: Store In
     "Planned 3": formatDateIST(
-      si?.planned_date || (directStoreIn ? cm?.actual_date : mp?.actual_date)
+      si?.planned_date || (directStoreIn ? cm?.actual_date : p?.actual_date)
     ),
     "Actual 3": formatDateIST(si?.actual_date),
     "Received Quantity": formatCurrency(si?.received_quantity),
@@ -283,6 +288,33 @@ const upsertAccountsRecord = async (cleanTaskNo, fields) => {
     return { success: false, message: error.message };
   }
   return { success: true, taskNo: cleanTaskNo };
+};
+
+/**
+ * Management Reject: task yahin band. approval_status = "Rejected" + reject date + reason.
+ * approved_vendor_name / approved_payment_term NOT NULL hain, isliye "Rejected" likha jata hai.
+ */
+export const rejectManagementApproval = async (taskNo, { plannedDate, rejectedDate, remark }) => {
+  const cleanTaskNo = String(taskNo || "").trim();
+  if (!cleanTaskNo) return { success: false, message: "Task No missing" };
+  const { error } = await supabase.from("management_approval").upsert(
+    {
+      task_no: cleanTaskNo,
+      planned_date: toISOOrNull(plannedDate),
+      actual_date: toISOOrNull(rejectedDate),
+      approved_vendor_name: "Rejected",
+      approved_payment_term: "Rejected",
+      advance_amount: 0,
+      management_remark: remark || null,
+      approval_status: "Rejected",
+    },
+    { onConflict: "task_no" }
+  );
+  if (error) {
+    console.error("Supabase Management reject error:", error);
+    return { success: false, message: error.message };
+  }
+  return { success: true };
 };
 
 /**
@@ -585,7 +617,7 @@ export const fetchAdvancePaymentsFromSupabase = async (userFirmName = "") => {
         formatDateIST(row.planned_check_machine) ||
         (usesDirectStoreInFlow(firmName)
           ? managementApprovalDate
-          : formatDateIST(row.actual_payment_date)),
+          : formatDateIST(row.actual_posting)),
       actualCheckMachineDate: formatDateIST(row.actual_check_machine_date),
       billNo: row.bill_no || "",
       billDate: formatDateIST(row.bill_date),

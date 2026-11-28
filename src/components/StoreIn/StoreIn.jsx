@@ -164,6 +164,7 @@ const StoreIn = () => {
             (usesDirectStoreInFlow(row["Firm Name"]) ? row["Actual 2"] || "" : ""),
           actual2: row["Actual 3"] || "",
           actualPayment: row["Actual 4"] || "",
+          actualPosting: row["Actual Posting"] || "",
           receivedQuantity: row["Received Quantity"] || "",
           billMatch: row["Bill Match"] || "",
           productImage: row["Product Image"] || "",
@@ -183,11 +184,12 @@ const StoreIn = () => {
         );
       };
 
-      // Direct-flow firms enter after Check Machine; other firms enter after payment.
+      // Direct-flow firms enter after Check Machine; other firms enter right after
+      // Process for payment (Posting). Make Payment runs in parallel and never blocks this.
       const normalPending = formattedTasks.filter((t) => {
         const prerequisiteComplete = usesDirectStoreInFlow(t.firmName)
           ? t.actual1
-          : t.actualPayment;
+          : t.actualPosting;
         return prerequisiteComplete && !t.actual2 && !isChildTask(t.taskNo);
       });
       // Normal history: Store In filled (Actual 3) — child tasks hidden

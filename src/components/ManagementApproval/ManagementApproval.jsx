@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Search, Filter, ShieldCheck, Loader2Icon, Clock, CheckCircle2 } from "lucide-react";
+import { Search, Filter, ShieldCheck, Loader2Icon, Clock, CheckCircle2, XCircle } from "lucide-react";
 import Button from "../ui/Button";
 import { matchesSearch } from "../../utils/search";
 import Pagination, { usePagination } from "../ui/Pagination";
@@ -22,8 +22,11 @@ import {
   fetchRepairTasks as fetchRepairTasksSvc,
   invalidateRepairTasksCache,
 } from "../../services/repairService";
-import { updateRepairTaskInSupabase } from "../../services/supabaseRepairService";
-import { hasCompletedManagementApproval } from "../../utils/firmFlow";
+import {
+  updateRepairTaskInSupabase,
+  rejectManagementApproval,
+} from "../../services/supabaseRepairService";
+import { hasCompletedManagementApproval, isManagementRejected } from "../../utils/firmFlow";
 
 const ManagementApproval = () => {
   const { user } = useAuth();
@@ -41,6 +44,7 @@ const ManagementApproval = () => {
   const [historyTasks, setHistoryTasks] = useState([]);
 
   const [remark, setRemark] = useState("");
+
 
   const [searchTerm, setSearchTerm] = useState("");
   const [showFilters, setShowFilters] = useState(false);
@@ -169,6 +173,8 @@ const ManagementApproval = () => {
         howMuch: row["How Much"] || "",
         managementPendingDate: row["Management Pending Date"] || "",
         managementApprovalDate: row["Management Approval Date"] || "",
+        managementRejectedDate: row["Management Rejected Date"] || "",
+        isRejected: isManagementRejected(row),
         managementRemark: row["Management Remark"] || "",
         managementCompleted: hasCompletedManagementApproval(row),
 
@@ -355,6 +361,62 @@ const ManagementApproval = () => {
     }
   };
 
+  const handleReject = async () => {
+    if (!canWrite || !selectedTask) return;
+    const reason = remark.trim();
+    if (!reason) {
+      toast.error("Reject karne ke liye Remark me kaaran likhna zaroori hai");
+      return;
+    }
+
+    try {
+      setLoaderSubmit(true);
+      const rejectedDate = new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata" });
+
+      // Supabase is the app's source of truth: save the rejection there first.
+      const result = await rejectManagementApproval(selectedTask.taskNo, {
+        plannedDate: selectedTask.managementPendingDate,
+        rejectedDate,
+        remark: reason,
+      });
+      if (!result.success) throw new Error(result.message || "Reject save failed");
+
+      // Keep the Google Sheet in step (status + reason only; no approval date,
+      // so nothing downstream is triggered there). A sheet failure does not undo the reject.
+      try {
+        const response = await fetch(SCRIPT_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            action: "update1",
+            sheetName: "Repair System",
+            taskNo: selectedTask.taskNo,
+            ThreePartyStatus: "Rejected",
+            "Management Remark": reason,
+          }).toString(),
+        });
+        const sheetResult = await response.json();
+        if (!sheetResult.success) {
+          toast("Rejected, lekin Google Sheet update nahi hui", { icon: "⚠️" });
+        }
+      } catch (sheetErr) {
+        console.error("Sheet reject sync error:", sheetErr);
+        toast("Rejected, lekin Google Sheet update nahi hui", { icon: "⚠️" });
+      }
+
+      invalidateRepairTasksCache();
+      notifyPendingCountsChanged();
+      toast.success(`Task ${selectedTask.taskNo} rejected`);
+      setIsModalOpen(false);
+      fetchAllTasks();
+    } catch (error) {
+      console.error("Reject error:", error);
+      toast.error("Reject nahi ho paya: " + (error.message || "Unknown error"));
+    } finally {
+      setLoaderSubmit(false);
+    }
+  };
+
   const getPriorityColor = (priority) => {
     switch (priority) {
       case "Critical": return "bg-red-100 text-red-800";
@@ -508,14 +570,14 @@ const ManagementApproval = () => {
                     <TableRow key={task.taskNo || Math.random()}>
                       <TableCell className="text-center">
                         {canWrite ? (
-<Button
-                          size="sm"
-                          onClick={() => handleApproveClick(task)}
-                          className="flex items-center mx-auto bg-green-600 hover:bg-green-700"
-                        >
-                          <ShieldCheck className="w-3 h-3 mr-1" />
-                          Approve
-                        </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => handleApproveClick(task)}
+                            className="flex items-center mx-auto bg-blue-600 hover:bg-blue-700"
+                          >
+                            <ShieldCheck className="w-3 h-3 mr-1" />
+                            Update
+                          </Button>
 ) : (
 <span className="text-gray-300 text-xs" title="View only">—</span>
 )}
@@ -572,13 +634,14 @@ const ManagementApproval = () => {
                 <TableHead className="min-w-[120px]">Payment Type</TableHead>
                 <TableHead className="min-w-[130px]">Advance Amount</TableHead>
                 <TableHead className="min-w-[100px]">Priority</TableHead>
+                <TableHead className="min-w-[110px]">Status</TableHead>
                 <TableHead className="min-w-[200px]">Management Remark</TableHead>
                 <PlannedActualHeads />
               </TableHeader>
               <TableBody>
                 {loadingTasks ? (
                   <TableRow>
-                    <TableCell colSpan={14} className="text-center py-12">
+                    <TableCell colSpan={15} className="text-center py-12">
                       <div className="flex flex-col items-center justify-center">
                         <div className="w-9 h-9 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
                         <p className="mt-3 text-sm text-gray-500 font-medium">Loading tasks...</p>
@@ -587,7 +650,7 @@ const ManagementApproval = () => {
                   </TableRow>
                 ) : displayedHistoryTasks.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={14} className="text-center py-12 text-gray-500">
+                    <TableCell colSpan={15} className="text-center py-12 text-gray-500">
                       No approval history found
                     </TableCell>
                   </TableRow>
@@ -619,8 +682,18 @@ const ManagementApproval = () => {
                           {task.priority || "Normal"}
                         </span>
                       </TableCell>
+                      <TableCell>
+                        <span className={`px-2.5 py-1 text-xs font-semibold rounded-full ${
+                          task.isRejected ? "bg-red-100 text-red-700" : "bg-green-100 text-green-700"
+                        }`}>
+                          {task.isRejected ? "Rejected" : "Approved"}
+                        </span>
+                      </TableCell>
                       <TableCell>{task.managementRemark || "-"}</TableCell>
-                      <PlannedActualCells planned={task.managementPendingDate} actual={task.managementApprovalDate} />
+                      <PlannedActualCells
+                        planned={task.managementPendingDate}
+                        actual={task.isRejected ? task.managementRejectedDate : task.managementApprovalDate}
+                      />
                     </TableRow>
                   ))
                 )}
@@ -635,7 +708,7 @@ const ManagementApproval = () => {
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title="Approve Management Request"
+        title="Management Approval — Update"
         size="2xl"
       >
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -799,14 +872,15 @@ const ManagementApproval = () => {
           {/* Remark input */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1.5">
-              Management Approval Remark
+              Management Remark{" "}
+              <span className="text-xs font-normal text-gray-500">(Reject ke liye zaroori)</span>
             </label>
             <textarea
               value={remark}
               onChange={(e) => setRemark(e.target.value)}
-              placeholder="Enter approval remarks (e.g. Approved best quotation, OK for advance payment)..."
+              placeholder="Approve: remark optional. Reject: kaaran likhna zaroori hai..."
               rows={2}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 resize-none text-sm"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none text-sm"
             />
           </div>
 
@@ -828,13 +902,24 @@ const ManagementApproval = () => {
                 Cancel
               </Button>
               <Button
+                type="button"
+                onClick={handleReject}
+                className="bg-red-600 hover:bg-red-700 text-white flex items-center gap-2"
+                disabled={loaderSubmit}
+                title="Task yahin band ho jayega; Remark me kaaran likhna zaroori hai"
+              >
+                {loaderSubmit && <Loader2Icon className="animate-spin w-4 h-4" />}
+                <XCircle className="w-4 h-4" />
+                Reject
+              </Button>
+              <Button
                 type="submit"
                 className="bg-green-600 hover:bg-green-700 text-white flex items-center gap-2"
                 disabled={loaderSubmit || getVendorsForTask(selectedTask).length === 0}
               >
                 {loaderSubmit && <Loader2Icon className="animate-spin w-4 h-4" />}
                 <ShieldCheck className="w-4 h-4" />
-                Confirm Approve
+                Approve
               </Button>
             </div>
           </div>

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   hasCompletedManagementApproval,
   hasCompletedSentToVendor,
+  isManagementRejected,
   usesDirectStoreInFlow,
 } from "./firmFlow.js";
 
@@ -36,4 +37,16 @@ test("a downstream stage moves a task into Management Approval history", () => {
     true
   );
   assert.equal(hasCompletedManagementApproval({ "Actual 1": "23/10/2026" }), false);
+});
+
+test("a rejected task leaves Management pending and is flagged as rejected", () => {
+  const rejected = {
+    "Actual 1": "23/10/2026",
+    "Management Approval Date": "",
+    "Management Rejected Date": "24/10/2026",
+    ThreePartyStatus: "Rejected",
+  };
+  assert.equal(hasCompletedManagementApproval(rejected), true);
+  assert.equal(isManagementRejected(rejected), true);
+  assert.equal(isManagementRejected({ ThreePartyStatus: "Approved" }), false);
 });
